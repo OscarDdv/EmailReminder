@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Reminder Chat</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 720px; margin: 2rem auto; padding: 0 1rem; }
+    h1 { font-size: 1.4rem; }
+    #chat { border: 1px solid #ccc; border-radius: 8px; padding: 1rem; height: 60vh; overflow-y: auto; background: #fafafa; }
+    .msg { margin: 0.5rem 0; padding: 0.5rem 0.75rem; border-radius: 8px; max-width: 80%; white-space: pre-wrap; }
+    .user { background: #d8ebff; margin-left: auto; }
+    .bot  { background: #ececec; }
+    .meta { font-size: 0.75rem; color: #888; }
+    form { display: flex; gap: 0.5rem; margin-top: 1rem; }
+    input[type=text] { flex: 1; padding: 0.6rem; font-size: 1rem; }
+    button { padding: 0.6rem 1rem; font-size: 1rem; cursor: pointer; }
+    button[disabled] { opacity: 0.5; cursor: not-allowed; }
+    #controls { margin-top: 0.5rem; font-size: 0.85rem; }
+  </style>
+</head>
+<body>
+  <h1>Reminder Agent Chat</h1>
+  <div id="chat"></div>
+  <form id="form">
+    <input id="input" type="text" placeholder="e.g. Remind me to call Alex tomorrow at 9am UTC at me@example.com" autocomplete="off" required />
+    <button id="send" type="submit">Send</button>
+  </form>
+  <div id="controls">
+    Thread: <span id="thread">(new)</span>
+    <button type="button" id="reset">New conversation</button>
+  </div>
+
+  <script>
+    const BACKEND_URL = window.BACKEND_URL || "/api";
+    const chatEl = document.getElementById("chat");
+    const form = document.getElementById("form");
+    const input = document.getElementById("input");
+    const sendBtn = document.getElementById("send");
+    const threadEl = document.getElementById("thread");
+    const resetBtn = document.getElementById("reset");
+
+    function getThread() { return localStorage.getItem("threadId") || null; }
+    function setThread(id) {
+      if (id) {
+        localStorage.setItem("threadId", id);
+        threadEl.textContent = id;
+      } else {
+        localStorage.removeItem("threadId");
+        threadEl.textContent = "(new)";
+      }
+    }
+    setThread(getThread());
+
+    function addMessage(role, text) {
+      const div = document.createElement("div");
+      div.className = "msg " + (role === "user" ? "user" : "bot");
+      div.textContent = text;
+      chatEl.appendChild(div);
+      chatEl.scrollTop = chatEl.scrollHeight;
+    }
+
+    resetBtn.addEventListener("click", () => {
+      setThread(null);
+      chatEl.innerHTML = "";
+    });
+
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const message = input.value.trim();
+      if (!message) return;
+      addMessage("user", message);
+      input.value = "";
+      sendBtn.disabled = true;
+      try {
+        const res = await fetch(BACKEND_URL + "/chat", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ message, thread_id: getThread() }),
+        });
+        if (!res.ok) {
+          const errText = await res.text();
+          addMessage("bot", "Error: " + errText);
+          return;
+        }
+        const data = await res.json();
+        setThread(data.thread_id);
+        addMessage("bot", data.reply);
+      } catch (err) {
+        addMessage("bot", "Network error: " + err.message);
+      } finally {
+        sendBtn.disabled = false;
+      }
+    });
+  </script>
+</body>
+</html>
